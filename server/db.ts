@@ -34,6 +34,16 @@ export type EventRow = { session_id: string; seq: number; ts: string; event: WbE
 export type UsageSample = { ts: string; harness: string; key: string; used: number; resets_at: string | null };
 
 /** One finished turn: when it ran (started_at = ended_at - duration_ms) and how it went. */
+/**
+ * One turn's own cost. The harness reports a running total for the session (it carries over on resume and fork,
+ * so a fork's first turn continues from the copied history); a drop means it started over (/clear, or no saved total).
+ */
+export function turnCost(total: unknown, prevTotal: number | undefined): number | null {
+  if (typeof total !== "number" || !(total > 0)) return null;
+  return prevTotal !== undefined && total >= prevTotal ? total - prevTotal : total;
+}
+
+/** `cost_usd` is that turn's own estimated cost (API prices), not the session's running total. */
 export type TurnRow = { session_id: string; started_at: string; ended_at: string; duration_ms: number; ok: number; cost_usd: number | null };
 
 export class Store {
@@ -91,7 +101,12 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS turns_ended ON turns (ended_at);
     `);
-    if (!hasTurns) this.backfillTurns();
+    if (!hasTurns || !this.get("turns:per_turn_cost")) {
+      // Earlier builds stored the session's running cost total per turn: rebuild once with per-turn costs.
+      this.db.exec("DELETE FROM turns");
+      this.backfillTurns();
+      this.set("turns:per_turn_cost", "1");
+    }
     const cols = this.db.query<{ name: string }, []>("PRAGMA table_info(sessions)").all();
     if (!cols.some((c) => c.name === "folder_id")) this.db.exec("ALTER TABLE sessions ADD COLUMN folder_id TEXT");
     const fcols = this.db.query<{ name: string }, []>("PRAGMA table_info(folders)").all();
@@ -216,25 +231,44 @@ export class Store {
       .map((r) => ({ session_id: r.session_id, seq: r.seq, ts: r.ts, event: JSON.parse(r.data) }));
   }
 
-  /** First run only: rebuild turn history from the turn_end events already in the log (forks copy events, so skip duplicates). */
+  /**
+   * Rebuild turn history from the turn_end events in the log (first run, and once more to fix costs). Forks copy
+   * events, so duplicates (same end time and duration) are skipped.
+   */
   private backfillTurns() {
     const rows = this.db
       .query<{ session_id: string; ts: string; data: string }, []>(
-        "SELECT session_id, ts, data FROM events WHERE json_extract(data, '$.type') = 'turn_end' ORDER BY ts",
+        // oldest session first, so a fork's copied turns stay with the session they came from
+        `SELECT e.session_id, e.ts, e.data FROM events e LEFT JOIN sessions s ON s.id = e.session_id
+         WHERE json_extract(e.data, '$.type') = 'turn_end' ORDER BY COALESCE(s.created_at, ''), e.session_id, e.seq`,
       )
       .all();
     const seen = new Set<string>();
+    const lastTotal = new Map<string, number>();
     this.db.transaction(() => {
       for (const r of rows) {
         const e = JSON.parse(r.data);
+        const cost = turnCost(e.cost_usd, lastTotal.get(r.session_id));
+        if (typeof e.cost_usd === "number" && e.cost_usd > 0) lastTotal.set(r.session_id, e.cost_usd);
         const dur = Number(e.duration_ms);
         if (!(dur > 0)) continue; // no timing recorded (e.g. "process exited"): nothing to graph
         const k = `${r.ts}|${dur}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        this.recordTurn({ session_id: r.session_id, ended_at: r.ts, duration_ms: dur, ok: !!e.ok, cost_usd: e.cost_usd ?? null });
+        this.recordTurn({ session_id: r.session_id, ended_at: r.ts, duration_ms: dur, ok: !!e.ok, cost_usd: cost });
       }
     })();
+  }
+
+  /** The running cost total (cost_usd) of the latest turn_end before `seq` in a session's log, if any. */
+  previousCostTotal(sessionId: string, seq: number): number | undefined {
+    const r = this.db
+      .query<{ c: number | null }, [string, number]>(
+        `SELECT json_extract(data, '$.cost_usd') AS c FROM events WHERE session_id = ? AND seq < ?
+         AND json_extract(data, '$.type') = 'turn_end' AND json_extract(data, '$.cost_usd') > 0 ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(sessionId, seq);
+    return r?.c ?? undefined;
   }
 
   recordTurn(t: { session_id: string; ended_at: string; duration_ms: number; ok: boolean; cost_usd: number | null }) {

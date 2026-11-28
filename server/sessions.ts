@@ -1,4 +1,4 @@
-import type { Store, SessionRow, FolderRow } from "./db";
+import { turnCost, type Store, type SessionRow, type FolderRow } from "./db";
 import type { BackgroundTask, Harness, HarnessSession, PermissionDecision, PermissionMode, PermissionRequest, UserInput, WbDelta, WbEvent } from "./harness/types";
 
 export type Broadcast =
@@ -79,7 +79,7 @@ export class SessionManager {
       const start = this.turnStart.get(sessionId);
       this.turnStart.delete(sessionId);
       const dur = event.duration_ms && event.duration_ms > 0 ? event.duration_ms : start ? new Date(row.ts).getTime() - start : 0;
-      if (dur > 0) this.store.recordTurn({ session_id: sessionId, ended_at: row.ts, duration_ms: dur, ok: event.ok, cost_usd: event.cost_usd ?? null });
+      if (dur > 0) this.store.recordTurn({ session_id: sessionId, ended_at: row.ts, duration_ms: dur, ok: event.ok, cost_usd: turnCost(event.cost_usd, this.store.previousCostTotal(sessionId, row.seq)) });
     }
     this.publish({ type: "event", ...row });
   }

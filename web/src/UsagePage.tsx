@@ -240,7 +240,9 @@ export function UsagePage(p: { harness: string; usage?: Usage; range: Range }) {
                   {fmtWhen(hover.turn.start)} · {fmtDuration(hover.turn.duration_ms)}
                   {hover.turn.ok ? "" : " · failed"}
                 </div>
-                {hover.turn.cost_usd ? <div className="muted">API-equivalent ${hover.turn.cost_usd.toFixed(2)}</div> : null}
+                {hover.turn.cost_usd ? <div className="muted" title="Claude Code's own estimate of this turn at API prices; your subscription isn't billed this way">
+                    ≈ ${hover.turn.cost_usd.toFixed(2)} at API prices
+                  </div> : null}
                 {attr.perTurn.get(hover.turn) && (
                   <div>
                     ≈ {pct(attr.perTurn.get(hover.turn)!.five_hour ?? 0)} of 5-hour · {pct(attr.perTurn.get(hover.turn)!.seven_day ?? 0)} of week
