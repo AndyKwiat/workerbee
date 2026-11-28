@@ -75,6 +75,9 @@ Runtime env (set by radify's unit + the drop-in):
 | `GH_TOKEN` | optional. If set, a git credential helper for github.com is configured on start |
 | `WB_IDLE_CLOSE_MS`, `WB_USAGE_POLL_MS` | optional overrides (10 min, 5 min; usage backs off further when rate limited) |
 
+Sessions don't inherit `PORT`, `DATA_DIR`, `STATIC_DIR`, `APP_NAME` or any `WB_*` var (`server/session-env.ts`), so
+apps that sessions run locally can't pick up workerbee's own settings.
+
 ## Architecture
 
 - `server/harness/types.ts` is **the contract**. It defines `Harness` and `HarnessSession` and the normalized

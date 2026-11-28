@@ -2,6 +2,7 @@ import { forkSession, query, type Query, type SDKMessage, type SDKUserMessage } 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Harness, HarnessSession, ModelOption, OpenOptions, PermissionMode, Sink, UserInput } from "../types";
+import { sessionEnv } from "../../session-env";
 import { ClaudeAuth } from "./auth";
 import { claudeUsage } from "./usage";
 
@@ -145,7 +146,7 @@ class ClaudeSession implements HarnessSession {
         mcpServers: browserMcp(harness.home),
         mcpServersDelivery: "initialize",
         pathToClaudeCodeExecutable: claudeBin(harness.home),
-        env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: "sdk-ts-workerbee" } as Record<string, string>,
+        env: sessionEnv(process.env, { CLAUDE_CODE_ENTRYPOINT: "sdk-ts-workerbee" }),
         stderr: (d) => {
           const s = d.trim();
           if (s) console.error(`[claude stderr] ${s.slice(0, 500)}`);
