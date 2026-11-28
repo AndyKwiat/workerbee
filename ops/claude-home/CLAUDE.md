@@ -46,7 +46,10 @@ for the owner in the transcript.
 - Prefer `browser_snapshot` (the accessibility tree) for finding and clicking things; use screenshots to show
   results or check visuals.
 - **Memory is tight** (4 GB shared by all sessions; each browser takes ~150–500 MB). Use one tab, call
-  `browser_close` when you're done, and stop the dev servers you started.
+  `browser_close` when you're done, and stop the dev servers you started. You're allowed to: start them as a
+  background task and stop that task, or note the PID (`$!`) and `kill <pid>`, or `kill $(lsof -t -i :<port>)`.
+  Never use broad `pkill -f`/`killall` patterns: other sessions run as the same user, and so does workerbee itself
+  (`bin/app`, port 9100).
 - For repeatable checks, write Playwright tests in the project (`bunx playwright test`); the Chromium build is
   already installed in `~/.cache/ms-playwright`.
 

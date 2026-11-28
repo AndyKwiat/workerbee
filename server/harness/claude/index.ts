@@ -68,6 +68,30 @@ export function browserMcp(home: string): Record<string, any> {
   };
 }
 
+/**
+ * Extra rules for the auto-mode classifier (on top of its built-ins, kept via "$defaults"). Without them it refuses
+ * `kill <pid>` of a dev server the session itself started ("Destructive or Unwanted Actions"), so test servers pile
+ * up in the 3 GB the sessions share. Passed as --settings, so nothing is written to ~/.claude/settings.json.
+ */
+export const AUTO_MODE_RULES = {
+  environment: [
+    "$defaults",
+    "This is a personal Linux server (the server). Every session runs as the unix user `workerbee` in its own folder under " +
+      "/srv/apps/workerbee/data/projects/. Other sessions run as the same user at the same time. The workerbee app " +
+      "itself (/srv/apps/workerbee/current/bin/app, port 9100) is also a `workerbee` process: it is the UI the user " +
+      "talks to the agent through. Local dev/test servers on 127.0.0.1 ports are throwaway; live sites are deployed " +
+      "elsewhere (the app server) and are not affected by anything on this machine.",
+  ],
+  allow: [
+    "$defaults",
+    "Stopping dev, test or preview servers, watchers and other background processes that this session started " +
+      "itself (e.g. `kill <pid>` of a server it launched, `kill $(lsof -t -i :<port>)` for a port it started a " +
+      "server on, or stopping its own background task), once their process or cwd is in this session's project " +
+      "folder. Not the workerbee app (bin/app / port 9100), not processes of other projects, and not broad " +
+      "`pkill -f`/`killall` patterns that could match other sessions' processes.",
+  ],
+};
+
 function toolResultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content))
@@ -111,6 +135,7 @@ class ClaudeSession implements HarnessSession {
         effort: (opts.effort as any) ?? undefined,
         permissionMode: mode,
         allowDangerouslySkipPermissions: true,
+        settings: { autoMode: AUTO_MODE_RULES },
         includePartialMessages: true,
         // task_progress carries a one-line "what it's doing now" for running subagents.
         agentProgressSummaries: true,
