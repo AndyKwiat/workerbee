@@ -11,6 +11,17 @@ import { RANGES, UsagePage, type Range } from "./UsagePage";
 
 type Stream = { text: string; thinking: string };
 
+/** How many sessions' transcripts to keep in memory for instant switching. */
+const CACHE_SESSIONS = 8;
+
+/** Append rows to a transcript by seq, skipping ones it already has; `base` wins over rows that arrived later. */
+function mergeRows(base: EventRow[], add: EventRow[], extra: EventRow[] = []): EventRow[] {
+  const seen = new Set(base.map((r) => r.seq));
+  const out = [...base];
+  for (const r of [...add, ...extra]) if (!seen.has(r.seq)) (seen.add(r.seq), out.push(r));
+  return out.length === base.length ? base : out.sort((a, b) => a.seq - b.seq);
+}
+
 function hashSession() {
   const m = location.hash.match(/^#\/s\/([\w-]+)/);
   return m ? m[1] : null;
@@ -30,7 +41,11 @@ export function App() {
   const [usageRange, setUsageRange] = useState<Range | null>(hashUsage());
   const [editingTitle, setEditingTitle] = useState(false);
   const renameNext = useRef<string | null>(null); // sidebar "Rename" on another session: edit once it's open
-  const [events, setEvents] = useState<EventRow[]>([]);
+  // The transcript on screen, tagged with its session so a switch never shows the previous chat. Recently viewed
+  // sessions are cached: switching back shows them instantly, then only newer events are fetched.
+  const [view, setView] = useState<{ sid: string | null; rows: EventRow[] }>({ sid: null, rows: [] });
+  const cache = useRef(new Map<string, EventRow[]>());
+  const [load, setLoad] = useState<{ sid: string; error?: string } | null>(null);
   const [stream, setStream] = useState<Stream>({ text: "", thinking: "" });
   const [progress, setProgress] = useState<Record<string, TaskProgress>>({}); // live subagent progress, by task_id
   const [auth, setAuth] = useState<AuthStatus | null>(null);
@@ -69,21 +84,46 @@ export function App() {
     }
   }, []);
 
-  const loadEvents = useCallback(async (id: string | null) => {
-    setStream({ text: "", thinking: "" });
-    setProgress({});
-    if (!id) return setEvents([]);
-    try {
-      const ev = await api.events(id);
-      if (currentRef.current === id) setEvents(ev);
-    } catch {}
+  /** Change one session's rows (and its cache entry); shows them if it's the open session. */
+  const updateRows = useCallback((sid: string, f: (rows: EventRow[]) => EventRow[]) => {
+    const c = cache.current;
+    const rows = f(c.get(sid) ?? []);
+    c.delete(sid); // re-insert = most recently used
+    c.set(sid, rows);
+    while (c.size > CACHE_SESSIONS) c.delete(c.keys().next().value!);
+    if (currentRef.current === sid) setView({ sid, rows });
   }, []);
+
+  const loadEvents = useCallback(
+    async (id: string | null) => {
+      setStream({ text: "", thinking: "" });
+      setProgress({});
+      if (!id) return setView({ sid: null, rows: [] });
+      const cached = cache.current.get(id);
+      setView({ sid: id, rows: cached ?? [] });
+      setLoad({ sid: id });
+      try {
+        const after = cached?.length ? cached[cached.length - 1].seq : 0;
+        const ev = await api.events(id, after);
+        updateRows(id, (cur) => mergeRows(after ? cur : [], ev, cur));
+        setLoad((l) => (l?.sid === id ? null : l));
+      } catch (e: any) {
+        console.error("loading events failed", id, e);
+        setLoad((l) => (l?.sid === id ? { sid: id, error: e?.message ?? String(e) } : l));
+      }
+    },
+    [updateRows],
+  );
 
   const onPush = useCallback((m: Push) => {
     switch (m.type) {
       case "event":
-        if (m.session_id !== currentRef.current) break;
-        setEvents((ev) => (ev.length && ev[ev.length - 1].seq >= m.seq ? ev : [...ev, m]));
+        // Keep cached sessions current too, so switching to them is instant and complete.
+        if (m.session_id !== currentRef.current) {
+          if (cache.current.has(m.session_id)) updateRows(m.session_id, (ev) => mergeRows(ev, [m]));
+          break;
+        }
+        updateRows(m.session_id, (ev) => mergeRows(ev, [m]));
         if (m.event.type === "text" || m.event.type === "turn_end") setStream((s) => ({ ...s, text: "" }));
         if (m.event.type === "thinking" || m.event.type === "turn_end") setStream((s) => ({ ...s, thinking: "" }));
         break;
@@ -121,7 +161,7 @@ export function App() {
         api.projects().then((projects) => setState((st) => (st ? { ...st, projects } : st)));
         break;
     }
-  }, []);
+  }, [updateRows]);
 
   useEffect(() => {
     const stop = connect(
@@ -169,6 +209,8 @@ export function App() {
     api.models(harness).then(setModels).catch(() => {});
   }, [harness]);
 
+  const events = view.sid === current ? view.rows : (current && cache.current.get(current)) || [];
+  const loading = load?.sid === current ? load : null;
   const session: Session | undefined = useMemo(() => state?.sessions.find((s) => s.id === current), [state, current]);
   useTabStatus(state?.sessions, session);
   const ctxUsage = useMemo(() => latestContextUsage(events), [events]);
@@ -270,7 +312,18 @@ export function App() {
               </div>
             </div>
             <Transcript
+              key={`t-${session.id}`}
               events={events}
+              empty={
+                loading?.error ? (
+                  <>
+                    Couldn't load this chat: {loading.error}{" "}
+                    <button onClick={() => loadEvents(session.id)}>Retry</button>
+                  </>
+                ) : loading ? (
+                  "Loading…"
+                ) : undefined
+              }
               stream={stream}
               status={session.status}
               progress={progress}

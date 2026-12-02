@@ -468,7 +468,9 @@ export function Transcript({
   background,
   onStopTask,
   onAnswer,
+  empty,
 }: {
+  empty?: ReactNode;
   events: EventRow[];
   stream: { text: string; thinking: string };
   status: string;
@@ -637,7 +639,7 @@ export function Transcript({
             <span className="muted small">{background.map((t) => t.description).join(" · ")}</span>
           </div>
         )}
-        {events.length === 0 && <div className="empty muted">Tell Claude what you want to do in this project.</div>}
+        {events.length === 0 && <div className="empty muted">{empty ?? "Tell Claude what you want to do in this project."}</div>}
       </div>
     </div>
   );
