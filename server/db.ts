@@ -222,6 +222,13 @@ export class Store {
     return { session_id: sessionId, seq: row.seq, ts, event };
   }
 
+  event(sessionId: string, seq: number): EventRow | null {
+    const r = this.db
+      .query<{ session_id: string; seq: number; ts: string; data: string }, [string, number]>("SELECT * FROM events WHERE session_id = ? AND seq = ?")
+      .get(sessionId, seq);
+    return r ? { session_id: r.session_id, seq: r.seq, ts: r.ts, event: JSON.parse(r.data) } : null;
+  }
+
   events(sessionId: string, after = 0): EventRow[] {
     return this.db
       .query<{ session_id: string; seq: number; ts: string; data: string }, [string, number]>(

@@ -61,7 +61,7 @@ function Shots({ images }: { images: string[] }) {
   return (
     <div className="shots">
       {images.map((u, i) => (
-        <img key={i} src={u} alt="screenshot" className={big === i ? "big" : ""} onClick={() => setBig(big === i ? null : i)} />
+        <img key={i} src={u} alt="screenshot" loading="lazy" decoding="async" className={big === i ? "big" : ""} onClick={() => setBig(big === i ? null : i)} />
       ))}
     </div>
   );

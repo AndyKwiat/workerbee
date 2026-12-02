@@ -8,6 +8,7 @@ import { peerUid, uidOf } from "./peer";
 import { Store } from "./db";
 import { Projects } from "./projects";
 import { Files, fileResponse } from "./files";
+import { decodeImage, linkImages } from "./images";
 import { SessionManager, type Broadcast } from "./sessions";
 import { ClaudeHarness, claudeBin } from "./harness/claude";
 import type { Harness, PermissionDecision, Usage } from "./harness/types";
@@ -24,7 +25,7 @@ const defaultHarness = claude.id;
 type Push = Broadcast | { type: "usage"; harness: string; usage: Usage } | { type: "auth"; harness: string; auth: unknown } | { type: "projects" };
 const sockets = new Set<ServerWebSocket<unknown>>();
 function publish(m: Push) {
-  const s = JSON.stringify(m);
+  const s = JSON.stringify(m.type === "event" ? { ...m, ...linkImages(m) } : m);
   for (const ws of sockets) ws.send(s);
 }
 
@@ -192,7 +193,7 @@ function harnessOf(name: string | null) {
 async function api(req: Request, url: URL, me: string): Promise<Response> {
   const parts = url.pathname.split("/").filter(Boolean).slice(1); // drop "api"
   const m = req.method;
-  const [a, b, c, d] = parts;
+  const [a, b, c, d, e, f] = parts;
 
   if (a === "state" && m === "GET") {
     return json({
@@ -271,7 +272,13 @@ async function api(req: Request, url: URL, me: string): Promise<Response> {
       sessions.delete(b);
       return json({ ok: true });
     }
-    if (b && c === "events" && m === "GET") return json(store.events(b, Number(url.searchParams.get("after") ?? 0)));
+    if (b && c === "events" && !d && m === "GET") return json(store.events(b, Number(url.searchParams.get("after") ?? 0)).map(linkImages));
+    if (b && c === "events" && d && e === "images" && f && m === "GET") {
+      const ev = store.event(b, Number(d))?.event;
+      const img = ev?.type === "tool_result" ? decodeImage(ev.images?.[Number(f)] ?? "") : null;
+      if (!img) return fail("not found", 404);
+      return new Response(new Uint8Array(img.bytes), { headers: { "content-type": img.type, "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+    }
     if (b && c === "messages" && m === "POST") {
       const { text, images } = await body(req);
       sessions.send(b, { text: String(text ?? ""), images: Array.isArray(images) ? images.slice(0, 8) : undefined });
