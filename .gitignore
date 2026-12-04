@@ -10,3 +10,5 @@ data/
 .credentials.json
 credentials.json
 .DS_Store
+*.local.md
+*.local.env

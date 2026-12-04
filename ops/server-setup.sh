@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time (idempotent) server setup for workerbee on a radify server. Run from the laptop:
-#   ssh the server 'bash -s' < ops/server-setup.sh   (after `radify create workerbee ...`)
+#   ssh <server> 'bash -s' < ops/server-setup.sh   (after `radify create workerbee ...` on that server)
 # Creates the dedicated unix user, installs the systemd drop-in and the tools Claude needs.
 set -euo pipefail
 D=/srv/apps/workerbee/data

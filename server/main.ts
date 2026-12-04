@@ -105,7 +105,10 @@ setupEnv().catch((e) => console.error("setup failed", e));
  */
 async function setupAgentHome() {
   const home = config.home;
-  await Bun.write(join(home, ".claude/CLAUDE.md"), agentClaudeMd);
+  // The repo ships a generic template; the real one (with the owner's domain and servers) lives outside git in
+  // $DATA_DIR/claude-home/CLAUDE.md and wins when present.
+  const privateMd = join(config.dataDir, "claude-home/CLAUDE.md");
+  await Bun.write(join(home, ".claude/CLAUDE.md"), existsSync(privateMd) ? Bun.file(privateMd) : agentClaudeMd);
   const rd = join(home, "radify");
   const git = (args: string[]) => Bun.spawn(["git", ...args], { cwd: home, stdout: "ignore", stderr: "inherit" }).exited;
   if (!existsSync(join(rd, ".git"))) await git(["clone", "-q", "--depth", "1", "https://github.com/AndyKwiat/radify.git", rd]);
@@ -142,7 +145,7 @@ function identity(req: Request, peer: { address: string; port: number } | null):
 
 /** Reject cross-site writes / socket opens (the gate cookie is SameSite=Lax, this is belt and braces). */
 function sameOrigin(req: Request) {
-  // The gate cookie is SameSite=Lax for all of *.example.com, so any app page on the domain is "same site": a write
+  // The gate cookie is SameSite=Lax for the whole parent domain, so any app page on the domain is "same site": a write
   // or socket must come from this exact host. Host (set by Caddy) rather than X-Forwarded-Host (client-suppliable).
   const origin = req.headers.get("origin");
   if (!origin) return req.headers.get("sec-fetch-site") === "same-origin";

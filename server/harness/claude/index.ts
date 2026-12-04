@@ -77,11 +77,11 @@ export function browserMcp(home: string): Record<string, any> {
 export const AUTO_MODE_RULES = {
   environment: [
     "$defaults",
-    "This is a personal Linux server (the server). Every session runs as the unix user `workerbee` in its own folder under " +
+    "This is a personal Linux server. Every session runs as the unix user `workerbee` in its own folder under " +
       "/srv/apps/workerbee/data/projects/. Other sessions run as the same user at the same time. The workerbee app " +
       "itself (/srv/apps/workerbee/current/bin/app, port 9100) is also a `workerbee` process: it is the UI the user " +
       "talks to the agent through. Local dev/test servers on 127.0.0.1 ports are throwaway; live sites are deployed " +
-      "elsewhere (the app server) and are not affected by anything on this machine.",
+      "elsewhere (on a separate app server) and are not affected by anything on this machine.",
   ],
   allow: [
     "$defaults",

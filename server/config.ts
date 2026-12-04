@@ -22,7 +22,7 @@ export const config = {
     .filter(Boolean),
   /** Close an idle harness process after this long (its conversation resumes from disk on the next message). */
   idleCloseMs: Number(process.env.WB_IDLE_CLOSE_MS ?? 10 * 60_000),
-  /** The usage endpoint rate-limits per account (the owner's menu-bar plugin polls it too), so don't go below ~5 min. */
+  /** The usage endpoint rate-limits per account (other clients on the same account may poll it too), so don't go below ~5 min. */
   usagePollMs: Number(process.env.WB_USAGE_POLL_MS ?? 5 * 60_000),
   ghToken: process.env.GH_TOKEN ?? "",
 };

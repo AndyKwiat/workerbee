@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 
 /**
  * A shared drop folder for files going between the owner and the sessions (`$DATA_DIR/files`). Every session can read
- * and write it. the owner uploads with the 📎 button; sessions hand files back as links to `/files/<name>`. Files older
+ * and write it. The owner uploads with the 📎 button; sessions hand files back as links to `/files/<name>`. Files older
  * than `maxAgeMs` are deleted, so it is a temp folder, not storage.
  */
 export class Files {

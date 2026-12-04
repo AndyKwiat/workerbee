@@ -39,7 +39,7 @@ export async function claudeUsage(home: string, bin: string): Promise<Usage> {
   let c = await readCreds(home);
   if (!c?.accessToken) return { ok: false, error: "Not logged in", fetched_at };
   if ((c.expiresAt ?? 0) < Date.now() + 60_000) {
-    // Let the CLI refresh the OAuth token (same trick as the menu-bar plugin: a tiny Haiku call).
+    // Let the CLI refresh the OAuth token (a tiny Haiku call).
     refreshing ??= (async () => {
       const p = Bun.spawn([bin, "-p", "ok", "--model", "haiku"], { cwd: home, stdout: "ignore", stderr: "ignore" });
       const t = setTimeout(() => p.kill(), 60_000);
